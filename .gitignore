@@ -1,0 +1,6 @@
+data/
+work/
+*.parquet
+__pycache__/
+.ipynb_checkpoints/
+predictions_spring.parquet
