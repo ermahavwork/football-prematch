@@ -6,7 +6,7 @@
 ## Как запустить
 
 ```bash
-pip install -r requirements.txt          # версии закреплены
+pip install -r requirements.txt          # Python 3.15.3, версии закреплены на последние
 jupyter nbconvert --to notebook --execute solution.ipynb --ExecutePreprocessor.timeout=-1
 ```
 

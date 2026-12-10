@@ -10,7 +10,7 @@ def _write(tmp_path, feed, rows):
     df = pd.DataFrame(rows, columns=["match_id", "event", "side", "period", "event_time"])
     df["minute"] = "10:00"
     path = tmp_path / f"feed{feed}_events.parquet"
-    df.to_parquet(path)
+    df.to_parquet(path, row_group_size=2)       # несколько групп строк: события матча разрезаны между ними
     return path
 
 
