@@ -12,18 +12,20 @@
 # весне признаки обновляются по сыгранным матчам, модель не переобучается. Коэффициенты букмекеров не используются.
 #
 # Параметры окружения нужны только для эмуляции приёмки: `PREMATCH_DATA` (папка данных, по умолчанию `data`),
-# `PREMATCH_TRAIN_END` (граница обучения, по умолчанию `2026-03-01`), `PREMATCH_VALIDATE=0` — пропустить проверку.
+# `PREMATCH_TRAIN_END` (граница обучения, по умолчанию `2026-03-01`), `PREMATCH_VALIDATE=0` — пропустить проверку,
+# `PREMATCH_THREADS` — число потоков, если контейнеру выделено меньше ядер, чем видно в системе.
 
 # %%
 import os
 import time
 
 import pandas as pd
+from IPython.display import display
 
 DATA = os.environ.get("PREMATCH_DATA", "data")
 TRAIN_END = os.environ.get("PREMATCH_TRAIN_END", "2026-03-01")
 VALIDATE = os.environ.get("PREMATCH_VALIDATE", "1") == "1"
-THREADS = os.cpu_count() or 8
+THREADS = int(os.environ.get("PREMATCH_THREADS", os.cpu_count() or 8))
 pd.set_option("display.width", 200)
 T0 = time.time()
 

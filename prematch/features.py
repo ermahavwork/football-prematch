@@ -41,13 +41,12 @@ def _team_rows(m: pd.DataFrame, stats: list[str]) -> pd.DataFrame:
     """По строке на команду в матче: <stat>_for, <stat>_against."""
     rows = []
     for side, other in (("h", "a"), ("a", "h")):
-        r = pd.DataFrame({"match_id": m.match_id.to_numpy(), "kickoff_utc": m.kickoff_utc.to_numpy(),
-                          "team": m[f"{'home' if side == 'h' else 'away'}_team_id"].to_numpy(),
-                          "is_home": side == "h"})
+        cols = {"match_id": m.match_id.to_numpy(), "kickoff_utc": m.kickoff_utc.to_numpy(),
+                "team": m[f"{'home' if side == 'h' else 'away'}_team_id"].to_numpy(), "is_home": side == "h"}
         for s in stats:
-            r[f"{s}_for"] = m[f"{s}_{side}"].to_numpy(dtype="float32")
-            r[f"{s}_against"] = m[f"{s}_{other}"].to_numpy(dtype="float32")
-        rows.append(r)
+            cols[f"{s}_for"] = m[f"{s}_{side}"].to_numpy(dtype="float32")
+            cols[f"{s}_against"] = m[f"{s}_{other}"].to_numpy(dtype="float32")
+        rows.append(pd.DataFrame(cols))
     t = pd.concat(rows, ignore_index=True)
     return t.sort_values(["kickoff_utc", "match_id", "is_home"], kind="stable").reset_index(drop=True)
 
