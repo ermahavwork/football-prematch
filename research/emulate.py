@@ -5,8 +5,9 @@ from pathlib import Path
 
 import duckdb
 
-SRC, DST = Path("/w/data"), Path("/w/work/emul/data")
-SPLIT, END = sys.argv[1] if len(sys.argv) > 1 else "2025-12-01", sys.argv[2] if len(sys.argv) > 2 else "2026-03-01"
+SRC = Path("/w/data")
+SPLIT, END, DST = (sys.argv[1:4] + ["2025-12-01", "2026-03-01", "/w/work/emul/data"][len(sys.argv[1:4]):])[:3]
+DST = Path(DST)
 
 con = duckdb.connect()
 con.execute("SET threads=14; SET memory_limit='14GB'")

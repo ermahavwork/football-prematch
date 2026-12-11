@@ -7,10 +7,10 @@ from sklearn.metrics import mean_absolute_error, mean_poisson_deviance
 from .features import TARGETS
 
 DROP = {"match_id", "kickoff_utc", "home_team_id", "away_team_id", "league_id", *TARGETS}
-PARAMS = {"objective": "poisson", "learning_rate": 0.03, "num_leaves": 31, "min_data_in_leaf": 200,
+PARAMS = {"objective": "poisson", "learning_rate": 0.015, "num_leaves": 31, "min_data_in_leaf": 200,
           "feature_fraction": 0.7, "bagging_fraction": 0.8, "bagging_freq": 1, "lambda_l2": 10.0,
           "verbose": -1, "num_threads": 14, "seed": 7}
-ROUNDS = 600
+ROUNDS = 1500
 
 
 def feature_names(f: pd.DataFrame) -> list[str]:
