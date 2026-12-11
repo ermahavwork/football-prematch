@@ -69,3 +69,23 @@ def test_feeds_are_read_from_main_and_spring_folders(tmp_path):
     _write(tmp_path / "spring", 2, [(2, "event40", "away", None, T0)])
     s = feeds.load_all(str(tmp_path), threads=2)
     assert set(s[2].match_id) == {1, 2} and s[1].empty and s[3].empty
+
+
+@pytest.mark.parametrize("feed", [2, 3])
+def test_exact_duplicate_rows_count_once(tmp_path, feed):
+    goal = feeds.GOALS[feed] if feed == 2 else feeds.GOALS[feed][0]
+    path = _write(tmp_path, feed, [(4, goal, "home", "first_half", T0)] * 2)
+    assert _get(feeds.feed_stats(path, feed), 4, "goals") == [1, 0]
+
+
+def test_feed_file_with_no_rows_gives_empty_table(tmp_path):
+    s = feeds.feed_stats(_write(tmp_path, 2, []), 2)
+    assert s.empty and list(s.columns) == ["match_id", "stat", "home", "away"]
+
+
+def test_spring_feed_with_string_match_ids_joins_main(tmp_path):
+    (tmp_path / "spring").mkdir()
+    _write(tmp_path, 2, [(1, "event40", "home", None, T0)])
+    _write(tmp_path / "spring", 2, [("2", "event40", "away", None, T0)])
+    s = feeds.load_all(str(tmp_path), threads=2)
+    assert set(s[2].match_id) == {1, 2} and s[2].match_id.dtype == "int64"

@@ -1,6 +1,9 @@
 """Матчи: история и целевые, пропуски угловых — из лент событий."""
+from pathlib import Path
+
 import pandas as pd
 
+IDS = ["match_id", "league_id", "home_team_id", "away_team_id"]
 FEED_ORDER = (1, 3, 2)          # по точности расшифровки угловых: 97,5%, 94%, 80% точных совпадений с фактом
 
 
@@ -21,19 +24,22 @@ def fill_from_feeds(matches: pd.DataFrame, feed_stats: dict[int, pd.DataFrame]) 
     return m
 
 
+def _load(data_dir: str, name: str) -> pd.DataFrame:
+    """Основной набор и весна без дублей; id — целые, время начала — UTC без зоны."""
+    parts = []
+    for path in (Path(data_dir) / f"{name}.parquet", Path(data_dir) / "spring" / f"{name}.parquet"):
+        if path.exists():
+            m = pd.read_parquet(path)
+            m[IDS] = m[IDS].astype("int64")
+            m["kickoff_utc"] = pd.to_datetime(m.kickoff_utc, utc=True).dt.tz_localize(None)
+            parts.append(m)
+    return pd.concat(parts).drop_duplicates("match_id", keep="last")
+
+
 def load_matches(data_dir: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     """История (open_matches основного набора и весны) и целевые матчи (core основного набора и весны)."""
-    parts_open, parts_core = [], []
-    for d in (data_dir, f"{data_dir}/spring"):
-        try:
-            parts_open.append(pd.read_parquet(f"{d}/open_matches.parquet"))
-            parts_core.append(pd.read_parquet(f"{d}/core_matches.parquet"))
-        except FileNotFoundError:
-            continue
-    hist = pd.concat(parts_open).drop_duplicates("match_id", keep="last")
-    core = pd.concat(parts_core).drop_duplicates("match_id", keep="last")
+    hist, core = _load(data_dir, "open_matches"), _load(data_dir, "core_matches")
     # целевой матч без строки в истории всё равно получает признаки и прогноз
     hist = pd.concat([hist, core[~core.match_id.isin(hist.match_id)]]).sort_values("kickoff_utc", kind="stable")
     hist["extra_time"] = hist["extra_time"].fillna(False).astype(bool)
     return hist.reset_index(drop=True), core.reset_index(drop=True)
-

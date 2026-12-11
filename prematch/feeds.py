@@ -61,11 +61,11 @@ def feed_stats(path: Path, feed: int, threads: int = 8) -> pd.DataFrame:
     con = duckdb.connect()
     con.execute(f"SET threads={threads}")
     con.register("codes", _code_table(feed))
-    src = f"read_parquet('{path}')"
+    src = f"(SELECT * REPLACE (CAST(match_id AS BIGINT) AS match_id) FROM read_parquet('{path}'))"
     if feed == 1:       # дубль без стороны отличается только side: одно событие — один (матч, код, время)
         rows = f"(SELECT match_id, event, NULL AS side, NULL AS period FROM {src} GROUP BY match_id, event, event_time)"
-    else:
-        rows = f"(SELECT match_id, event, side, period FROM {src})"
+    else:               # точный дубль строки — одно событие
+        rows = f"(SELECT DISTINCT * FROM {src})"
     q = f"""
         WITH ev AS (
             SELECT e.match_id, c.stat, coalesce(c.fixed_side, e.side) AS side

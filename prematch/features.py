@@ -20,17 +20,21 @@ RATING = {"goals": {"eta": 0.03, "eta_league": 0.002, "prior": 1.3},
           "corners_slow": {"eta": 0.015, "eta_league": 0.005, "prior": 4.7}}
 
 
-def _feed_wide(feed_stats: dict[int, pd.DataFrame]) -> pd.DataFrame:
+def _feed_wide(feed_stats: dict[int, pd.DataFrame], kickoff: pd.Series) -> pd.DataFrame:
     """Счётчики лент шириной: <stat>_h, <stat>_a. Голы и угловые лент идут в цели через data.fill_from_feeds.
-    Ноль у обеих сторон у частого события — событие лента в матче не записала."""
+    Ноль у обеих сторон у частого события — событие лента в матче не записала. Частое — в среднем больше одного
+    за матч по матчам ленты, начавшимся раньше этого (kickoff: время начала по match_id)."""
     parts = []
     for s in feed_stats.values():
         if s is None or s.empty:
             continue
-        s = s[~s.stat.isin(["goals", "corners"])]
-        common = s.groupby("stat")[["home", "away"]].mean().sum(axis=1) > 1
-        s = s.astype({"home": "float32", "away": "float32"})
-        s.loc[(s.home + s.away == 0) & s.stat.map(common), ["home", "away"]] = np.nan
+        s = s[~s.stat.isin(["goals", "corners"])].astype({"home": "float32", "away": "float32"})
+        n, t = s.home + s.away, s.match_id.map(kickoff).rename("t")
+        g = n.groupby([s.stat, t]).agg(["sum", "count"])
+        before = g.groupby(level="stat").cumsum() - g
+        common = (before["sum"] / before["count"] > 1).reindex(pd.MultiIndex.from_arrays([s.stat, t]),
+                                                               fill_value=False).to_numpy(bool)
+        s.loc[(n == 0).to_numpy() & common, ["home", "away"]] = np.nan
         w = s.pivot(index="match_id", columns="stat", values=["home", "away"])
         w.columns = [f"{st}_{'h' if side == 'home' else 'a'}" for side, st in w.columns]
         parts.append(w)
@@ -102,7 +106,7 @@ def build(matches: pd.DataFrame, feed_stats: dict[int, pd.DataFrame], rating: di
     m = matches.sort_values(["kickoff_utc", "match_id"], kind="stable").reset_index(drop=True)
     m = m.rename(columns={"home_goals_90": "goals_h", "away_goals_90": "goals_a",
                           "home_corners_90": "corners_h", "away_corners_90": "corners_a"})
-    fw = _feed_wide(feed_stats)
+    fw = _feed_wide(feed_stats, m.set_index("match_id").kickoff_utc)
     if not fw.empty:
         m = m.join(fw, on="match_id")
     other = [s for s in OPEN_STATS if f"{s}_h" in m] + sorted({c[:-2] for c in fw.columns})

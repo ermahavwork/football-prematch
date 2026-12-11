@@ -19,6 +19,7 @@
 import os
 import time
 
+import numpy as np
 import pandas as pd
 from IPython.display import display
 
@@ -67,8 +68,8 @@ print(f"угловых нет в открытом источнике: {missing:.
 # ## Признаки
 #
 # Только то, что было известно до начала матча; тесты `tests/test_features.py` проверяют, что признаки матча не
-# меняются при подмене его собственного результата и результатов позже, и что матчи с одним временем начала не видят
-# друг друга.
+# меняются при подмене его собственного результата, результатов и лент позже, и что матчи с одним временем начала
+# не видят друг друга.
 
 # %%
 F = features.build(hist, fs)
@@ -80,8 +81,9 @@ print(f"признаков {len(model.feature_names(F))}, матчей {len(F):,
 #
 # Два окна: весна 2025 (тот же отрезок сезона, что у проверки) и декабрь 2025 – февраль 2026. Модель обучена на
 # матчах до начала окна, внутри окна признаки обновляются по сыгранным матчам, модель не переобучается. Метрики — на
-# целевых матчах окна. Для сравнения: константа (среднее обучения), бейзлайн из ноутбука задания (прошлый матч
-# команды → пуассоновская регрессия, код задания без изменений) и ожидания одних онлайн-рейтингов.
+# целевых матчах окна по голам и угловым из `core_matches`, как у проверяющих. Для сравнения: константа (среднее
+# обучения), бейзлайн из ноутбука задания (прошлый матч команды → пуассоновская регрессия, код задания без изменений)
+# и ожидания одних онлайн-рейтингов.
 
 # %%
 from sklearn.linear_model import PoissonRegressor
@@ -133,12 +135,13 @@ if VALIDATE:
             continue
         train = F[F.kickoff_utc < start]
         test = F_core[(F_core.kickoff_utc >= start) & (F_core.kickoff_utc < end)]
+        truth = core[core.match_id.isin(test.match_id)]          # факт из core_matches, как у проверяющих
         const = pd.DataFrame({y: train.loc[train.match_id.isin(core.match_id), y].mean() for y in Y},
                              index=test.match_id)
         for label, p in (("константа", const), ("бейзлайн задания", task_baseline(M_task, start, test.match_id)),
                          ("онлайн-рейтинги", rating_pred(test)),
                          ("LightGBM", model.predict(model.fit(train), test))):
-            res.append({"окно": name, "модель": label, **model.metrics(test, p)})
+            res.append({"окно": name, "модель": label, **model.metrics(truth, p)})
         print(f"{name}: {time.time() - T0:.0f} с")
     display(pd.DataFrame(res).set_index(["окно", "модель"]).round(4).T)
 
@@ -147,10 +150,13 @@ if VALIDATE:
 
 # %%
 final = model.fit(F[F.kickoff_utc < TRAIN_END])
-spring_ids = pd.read_parquet(f"{DATA}/spring/core_matches.parquet").match_id \
-    if os.path.exists(f"{DATA}/spring/core_matches.parquet") else pd.Series(dtype="int64")
+SPRING = f"{DATA}/spring/core_matches.parquet"
+assert os.path.exists(SPRING), f"нет {SPRING}: весенние данные кладутся в {DATA}/spring/ в том же формате"
+spring_ids = set(pd.read_parquet(SPRING).match_id.astype("int64"))
 pred = model.predict(final, F[F.match_id.isin(spring_ids)])
 out = pred.rename(columns=lambda c: c.replace("_90", "")).reset_index()
-assert len(out) == spring_ids.nunique() and out.notna().all().all(), "прогноз есть не по каждому матчу весны"
+assert list(out.columns) == ["match_id", "home_goals", "away_goals", "home_corners", "away_corners"]
+assert out.match_id.is_unique and set(out.match_id) == spring_ids, "прогноз не по строке на каждый матч весны"
+assert np.isfinite(out.iloc[:, 1:].to_numpy()).all() and (out.iloc[:, 1:] >= 0).all().all()
 out.to_parquet("predictions_spring.parquet", index=False)
 print(out.shape, f"всего {time.time() - T0:.0f} с")
